@@ -1,0 +1,88 @@
+.visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+.problem {
+	position: fixed;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	padding: 8px 12px;
+	background: #7a1f1f;
+	color: #fff;
+	font: 14px system-ui, sans-serif;
+	z-index: 50;
+}
+
+.reveal .slides section .el {
+	position: relative;
+	margin: 0.4em auto;
+	padding: 0.1em 0.3em;
+	cursor: pointer;
+	border-radius: 4px;
+	outline: 2px solid transparent;
+	outline-offset: 2px;
+}
+
+.reveal .slides section .el:hover {
+	outline: 2px dashed #8aa4d6;
+}
+
+.reveal .slides section .el:focus-visible {
+	outline: 3px solid #1a5fb4;
+	outline-offset: 3px;
+}
+
+.reveal .slides section .el.marked {
+	outline: 3px solid #e5640a;
+	outline-offset: 3px;
+}
+
+.reveal .slides section .el.marked::after {
+	content: attr(data-element-id);
+	position: absolute;
+	top: -1.6em;
+	right: 0;
+	padding: 0 6px;
+	font: 600 14px/1.6 ui-monospace, monospace;
+	text-transform: none;
+	background: #e5640a;
+	color: #fff;
+	border-radius: 3px;
+	pointer-events: none;
+}
+
+.reveal .slides section .el > * {
+	margin: 0;
+}
+
+.reveal .slides section .el ul {
+	display: block;
+	text-align: left;
+}
+
+.reveal .slides section .el pre {
+	width: 100%;
+	box-shadow: none;
+	font-size: 0.55em;
+	text-align: left;
+}
+
+.reveal .slides section .el pre code {
+	max-height: 480px;
+	padding: 0.6em;
+	background: #f3f3f3;
+	color: #222;
+}
+
+.reveal .slides section .el img {
+	max-width: 100%;
+	max-height: 420px;
+	border: 0;
+	box-shadow: none;
+}

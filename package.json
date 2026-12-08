@@ -1,0 +1,19 @@
+{
+	"name": "vscode-canvas-presentation",
+	"version": "1.0.0",
+	"description": "Presentation canvas package for the VS Code agent host",
+	"scripts": {
+		"test": "node --test test/",
+		"browser-check": "node scripts/browser-check.mjs"
+	},
+	"license": "MIT",
+	"type": "module",
+	"dependencies": {
+		"@modelcontextprotocol/sdk": "^1.32.2",
+		"reveal.js": "^6.0.2"
+	},
+	"private": true,
+	"devDependencies": {
+		"playwright": "^1.65.2"
+	}
+}
