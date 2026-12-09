@@ -2,7 +2,7 @@
 	"version": 1,
 	"id": "presentation",
 	"displayName": "Presentation",
-	"description": "A slide deck you and the agent edit together: click an element to mark it, and the agent changes it live.",
+	"description": "A slide deck you and the agent edit together: the agent edits slides and elements and the page updates live.",
 	"inputSchema": {
 		"type": "object",
 		"properties": {

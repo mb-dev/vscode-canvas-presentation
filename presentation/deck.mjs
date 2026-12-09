@@ -191,7 +191,7 @@ export function createDefaultDeck() {
 			id: newId('s'),
 			elements: [
 				{ id: newId('e'), type: 'heading', text: 'Untitled presentation', level: 1 },
-				{ id: newId('e'), type: 'text', text: 'Click an element to mark it.' },
+				{ id: newId('e'), type: 'text', text: 'Edit this presentation together with the agent.' },
 			],
 		}],
 	};

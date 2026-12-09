@@ -39,30 +39,27 @@ try {
 	await page.waitForSelector('.reveal .slides section.present .el');
 	console.log('reveal rendered; slides:', await page.locator('.slides > section').count());
 
-	await page.click('[data-element-id="sub"]');
-	await page.waitForSelector('[data-element-id="sub"].marked');
-	const selection = JSON.parse((await call('get_selection', {})).content[0].text);
-	assert.equal(selection.element.id, 'sub');
-	console.log('clicked element marked; label =', await page.$eval('[data-element-id="sub"].marked', node => getComputedStyle(node, '::after').content));
+	const ids = await page.$$eval('.slides [data-element-id]', nodes => nodes.map(node => [node.id, node.dataset.elementId]));
+	assert.deepStrictEqual(ids, [['el-title', 'title'], ['el-sub', 'sub'], ['el-points', 'points']]);
+	assert.deepStrictEqual(await page.$$eval('.slides > section', nodes => nodes.map(node => [node.id, node.dataset.slideId])), [['slide-s1', 's1'], ['slide-s2', 's2']]);
+	assert.equal(await page.locator('.slides .el[tabindex], .slides .el[role]').count(), 0, 'elements are not focusable buttons');
+	console.log('elements carry id="el-<id>" with data-element-id; slides carry id="slide-<id>"');
+
+	await page.keyboard.press('ArrowRight');
+	await page.waitForFunction(() => document.querySelector('.slides section.present')?.dataset.slideId === 's2');
+	await page.keyboard.press('ArrowLeft');
+	await page.waitForFunction(() => document.querySelector('.slides section.present')?.dataset.slideId === 's1');
+	assert.equal(new URL(page.url()).hash, '', 'slide ids must not change the URL hash');
+	console.log('keyboard navigation works with slide ids');
 
 	const reloads = [];
 	page.on('framenavigated', () => reloads.push(1));
 	await call('update_element', { elementId: 'sub', fields: { text: 'Changed by the agent' } });
 	await page.waitForFunction(() => document.querySelector('[data-element-id="sub"]')?.textContent === 'Changed by the agent');
 	assert.equal(reloads.length, 0, 'page must not reload');
-	assert.ok(await page.locator('[data-element-id="sub"].marked').count(), 'mark survives the update');
-	console.log('update_element applied live, no reload, mark kept');
-
-	await page.keyboard.press('Escape');
-	await page.waitForSelector('[data-element-id="sub"].marked', { state: 'detached' });
-	assert.equal(JSON.parse((await call('get_selection', {})).content[0].text).marked, false);
-	console.log('Escape cleared the mark');
-
-	await page.focus('[data-element-id="title"]');
-	await page.keyboard.press('Space');
-	await page.waitForSelector('[data-element-id="title"].marked');
-	assert.equal(await page.$eval('.slides section.present', node => node.dataset.slideId), 's1', 'Space on an element must not navigate');
-	console.log('keyboard Space marked a focused element without navigating');
+	assert.equal(await page.$eval('#el-sub', node => node.dataset.elementId), 'sub');
+	await page.waitForFunction(() => /Presentation updated/.test(document.getElementById('live').textContent));
+	console.log('update_element applied live, no reload, live region announced');
 
 	await call('update_element', { elementId: 'points', fields: { items: ['Three'] } });
 	await page.waitForFunction(() => document.querySelector('.slides section.present')?.dataset.slideId === 's2');

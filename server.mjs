@@ -79,22 +79,11 @@ const describeSlide = (slide, index) => ({ index, ...slide });
 const actions = [
 	{
 		name: 'get_deck',
-		description: 'Returns the whole presentation (title, slides and their elements, each with a stable id) and the element the user currently has marked, if any. Call this before editing an existing deck.',
+		description: 'Returns the whole presentation (title, slides and their elements, each with a stable id). Call this before editing an existing deck. When the user attaches an element from the canvas, its deck element id is the value of data-element-id on that element or its nearest ancestor (also shown in the HTML path as #el-<id>); an attached inner node such as one list item belongs to that deck element.',
 		inputSchema: { type: 'object', properties: {} },
 		handler: async ({ instanceId }) => {
-			const { deck, mark } = await getInstance(instanceId).getState();
-			return { deck, mark };
-		},
-	},
-	{
-		name: 'get_selection',
-		description: 'Returns the element the user has marked by clicking it on the page (with its slide id, slide index and full content). Use this when the user refers to "the marked element", "this", or "the selected element". If nothing is marked this returns marked:false, which is not an error; ask the user to click an element in that case.',
-		inputSchema: { type: 'object', properties: {} },
-		handler: async ({ instanceId }) => {
-			const { deck, mark } = await getInstance(instanceId).getState();
-			if (!mark) { return { marked: false, message: 'Nothing is marked. Ask the user to click an element on the slide.' }; }
-			const found = findElement(deck, mark.elementId);
-			return { marked: true, slideId: found.slide.id, slideIndex: found.slideIndex, element: found.element };
+			const { deck } = await getInstance(instanceId).getState();
+			return { deck };
 		},
 	},
 	{
@@ -184,7 +173,7 @@ const actions = [
 	},
 	{
 		name: 'update_element',
-		description: 'Changes fields of one element, addressed by its id (for example the id returned by get_selection). Only the fields you pass in "fields" change; the element type and id cannot be changed. For a bullets element pass the complete new "items" list.',
+		description: 'Changes fields of one element, addressed by its id. When the user attaches an element from the canvas, its deck element id is the value of data-element-id on that element or its nearest ancestor (also shown in the HTML path as #el-<id>); an attached inner node such as one list item belongs to that deck element. Only the fields you pass in "fields" change; the element type and id cannot be changed. For a bullets element pass the complete new "items" list.',
 		inputSchema: {
 			type: 'object',
 			properties: {
@@ -206,7 +195,7 @@ const actions = [
 	},
 	{
 		name: 'remove_element',
-		description: 'Removes one element by id. Clears the mark if that element was marked.',
+		description: 'Removes one element by id. When the user attaches an element from the canvas, its deck element id is the value of data-element-id on that element or its nearest ancestor (also shown in the HTML path as #el-<id>); an attached inner node such as one list item belongs to that deck element.',
 		inputSchema: { type: 'object', properties: { elementId: { type: 'string' } }, required: ['elementId'] },
 		handler: ({ instanceId, input }) => edit(instanceId, deck => {
 			const { slide, element, elementIndex } = requireElement(deck, input.elementId);

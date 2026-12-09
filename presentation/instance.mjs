@@ -1,15 +1,14 @@
-// One presentation canvas instance: deck file, mark, HTTP server and server-sent events.
+// One presentation canvas instance: deck file, HTTP server and server-sent events.
 import http from 'node:http';
 import { createReadStream, unwatchFile, watchFile } from 'node:fs';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CanvasError } from '../lib/canvasServer.mjs';
-import { createDefaultDeck, findElement, readDeckFile, writeDeckFile } from './deck.mjs';
+import { createDefaultDeck, readDeckFile, writeDeckFile } from './deck.mjs';
 
 const webDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'web');
 const revealDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'node_modules', 'reveal.js', 'dist');
-const MAX_BODY_BYTES = 4096;
 const LOCAL_HOSTNAMES = new Set(['127.0.0.1', 'localhost']);
 
 const STATIC_FILES = new Map([
@@ -52,7 +51,6 @@ export class PresentationInstance {
 	constructor(instanceId, deckPath) {
 		this.instanceId = instanceId;
 		this.deckPath = deckPath;
-		this.markedElementId = undefined;
 		this.sseClients = new Set();
 		this.lastSerialized = '';
 		this.queue = Promise.resolve();
@@ -96,20 +94,9 @@ export class PresentationInstance {
 		return deck;
 	}
 
-	/** Returns the deck and the mark (dropped when the element no longer exists). */
+	/** Returns the current deck. */
 	async getState() {
-		const deck = await this.loadDeck();
-		return { deck, mark: this.describeMark(deck) };
-	}
-
-	describeMark(deck) {
-		if (!this.markedElementId) { return null; }
-		const found = findElement(deck, this.markedElementId);
-		if (!found) {
-			this.markedElementId = undefined;
-			return null;
-		}
-		return { elementId: found.element.id, slideId: found.slide.id, slideIndex: found.slideIndex };
+		return { deck: await this.loadDeck() };
 	}
 
 	/**
@@ -125,18 +112,6 @@ export class PresentationInstance {
 			this.lastSerialized = JSON.stringify(next);
 			this.broadcastUpdate(next, outcome.focusSlideId);
 			return outcome.result(next);
-		});
-	}
-
-	async setMark(elementId) {
-		return this.locked(async () => {
-			const deck = await this.loadDeck();
-			if (elementId !== null && !findElement(deck, elementId)) {
-				throw new CanvasError('Unknown element.');
-			}
-			this.markedElementId = elementId ?? undefined;
-			this.broadcastUpdate(deck, undefined);
-			return this.describeMark(deck);
 		});
 	}
 
@@ -169,7 +144,7 @@ export class PresentationInstance {
 	}
 
 	broadcastUpdate(deck, focusSlideId) {
-		this.broadcast('update', { deck, mark: this.describeMark(deck), focusSlideId: focusSlideId ?? null });
+		this.broadcast('update', { deck, focusSlideId: focusSlideId ?? null });
 	}
 
 	// HTTP -----------------------------------------------------------------
@@ -179,7 +154,7 @@ export class PresentationInstance {
 		res.end(JSON.stringify(body));
 	}
 
-	/** Rejects requests whose Host or Origin is not a local name, which blocks DNS rebinding and cross-site posts. */
+	/** Rejects requests whose Host or Origin is not a local name, which blocks DNS rebinding and cross-site requests. */
 	isLocalRequest(req) {
 		const hostname = (value) => {
 			try { return new URL(`http://${value}`).hostname; } catch { return undefined; }
@@ -201,7 +176,7 @@ export class PresentationInstance {
 		if (pathname === '/api/state' && req.method === 'GET') {
 			try {
 				const state = await this.getState();
-				return this.send(res, 200, { deck: state.deck, mark: state.mark, focusSlideId: null });
+				return this.send(res, 200, { deck: state.deck, focusSlideId: null });
 			} catch (error) {
 				return this.send(res, 409, { error: error.message });
 			}
@@ -212,9 +187,6 @@ export class PresentationInstance {
 			this.sseClients.add(res);
 			res.on('close', () => this.sseClients.delete(res));
 			return;
-		}
-		if (pathname === '/api/mark' && req.method === 'POST') {
-			return this.handleMark(req, res);
 		}
 		const asset = STATIC_FILES.get(pathname);
 		if (asset && req.method === 'GET') {
@@ -228,41 +200,6 @@ export class PresentationInstance {
 			return;
 		}
 		this.send(res, 404, { error: 'Not found' });
-	}
-
-	async readJsonBody(req) {
-		if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) {
-			throw Object.assign(new Error('Content-Type must be application/json.'), { status: 415 });
-		}
-		let size = 0;
-		const chunks = [];
-		for await (const chunk of req) {
-			size += chunk.length;
-			if (size > MAX_BODY_BYTES) { throw Object.assign(new Error('Request body too large.'), { status: 413 }); }
-			chunks.push(chunk);
-		}
-		try {
-			return JSON.parse(Buffer.concat(chunks).toString('utf8'));
-		} catch {
-			throw Object.assign(new Error('Body must be valid JSON.'), { status: 400 });
-		}
-	}
-
-	async handleMark(req, res) {
-		try {
-			const body = await this.readJsonBody(req);
-			const valid = typeof body === 'object' && body !== null && !Array.isArray(body)
-				&& Object.keys(body).length === 1 && 'elementId' in body
-				&& (body.elementId === null || (typeof body.elementId === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(body.elementId)));
-			if (!valid) {
-				throw Object.assign(new Error('Body must be {"elementId": string | null}.'), { status: 400 });
-			}
-			const mark = await this.setMark(body.elementId);
-			this.send(res, 200, { mark });
-		} catch (error) {
-			const status = error.status ?? (error instanceof CanvasError ? 404 : 500);
-			this.send(res, status, { error: error.message });
-		}
 	}
 
 	async close() {

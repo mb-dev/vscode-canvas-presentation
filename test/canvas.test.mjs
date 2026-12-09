@@ -17,7 +17,6 @@ describe('presentation canvas', () => {
 
 	const call = async (name, args) => client.callTool({ name, arguments: args });
 	const data = result => JSON.parse(result.content[0].text);
-	const post = (body) => fetch(new URL('/api/mark', url), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 	before(async () => {
 		workspace = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-presentation-test-'));
@@ -35,7 +34,7 @@ describe('presentation canvas', () => {
 		const { tools } = await client.listTools();
 		const names = tools.map(tool => tool.name).sort();
 		assert.deepStrictEqual(names, [
-			'add_element', 'add_slide', 'canvas_close', 'canvas_open', 'get_deck', 'get_selection',
+			'add_element', 'add_slide', 'canvas_close', 'canvas_open', 'get_deck',
 			'move_slide', 'remove_element', 'remove_slide', 'set_deck', 'show_slide', 'update_element',
 		]);
 		for (const tool of tools.filter(candidate => !candidate.name.startsWith('canvas_'))) {
@@ -61,18 +60,14 @@ describe('presentation canvas', () => {
 		assert.equal(defaultDeck.slides.length, 1);
 	});
 
-	test('rejects bad hosts and non-JSON posts', async () => {
+	test('rejects bad hosts and origins', async () => {
 		// fetch() cannot override the Host header, so use node:http for the rebinding case.
 		const rebindingStatus = await new Promise((resolve, reject) => {
 			http.get(url, { headers: { Host: 'evil.example' } }, response => { response.resume(); resolve(response.statusCode); }).on('error', reject);
 		});
 		assert.equal(rebindingStatus, 403);
-		const crossOrigin = await fetch(new URL('/api/mark', url), { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' }, body: '{"elementId":null}' });
+		const crossOrigin = await fetch(new URL('/api/state', url), { headers: { Origin: 'https://evil.example' } });
 		assert.equal(crossOrigin.status, 403);
-		assert.equal((await post({ elementId: 5 })).status, 400);
-		assert.equal((await post({ elementId: 'nope' })).status, 404);
-		const plain = await fetch(new URL('/api/mark', url), { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: '{}' });
-		assert.equal(plain.status, 415);
 	});
 
 	test('set_deck and get_deck round-trip and persist', async () => {
@@ -87,7 +82,7 @@ describe('presentation canvas', () => {
 		assert.equal(set.deck.slides[1].id, 'keep');
 		const got = data(await call('get_deck', { instanceId: 'a' }));
 		assert.deepStrictEqual(got.deck, set.deck);
-		assert.equal(got.mark, null);
+		assert.deepStrictEqual(Object.keys(got), ['deck']);
 		const onDisk = JSON.parse(await fs.readFile(path.join(workspace, 'presentation.deck.json'), 'utf8'));
 		assert.deepStrictEqual(onDisk, set.deck);
 		const leftovers = (await fs.readdir(workspace)).filter(name => name.endsWith('.tmp'));
@@ -105,18 +100,19 @@ describe('presentation canvas', () => {
 		assert.equal(noId.isError, true);
 	});
 
-	test('a mark posted over HTTP is returned by get_selection', async () => {
-		assert.deepStrictEqual(data(await call('get_selection', { instanceId: 'a' })).marked, false);
-		const { deck } = data(await call('get_deck', { instanceId: 'a' }));
-		const heading = deck.slides[0].elements[0];
-		const response = await post({ elementId: heading.id });
-		assert.equal(response.status, 200);
-		const selection = data(await call('get_selection', { instanceId: 'a' }));
-		assert.deepStrictEqual(selection, { marked: true, slideId: deck.slides[0].id, slideIndex: 0, element: heading });
+	test('action descriptions explain attached canvas elements', async () => {
+		const { tools } = await client.listTools();
+		for (const name of ['get_deck', 'update_element', 'remove_element']) {
+			const description = tools.find(tool => tool.name === name).description;
+			assert.match(description, /data-element-id/, name);
+			assert.match(description, /#el-<id>/, name);
+		}
 	});
 
+	// The el-<id> and slide-<id> DOM ids are produced client-side, so they are asserted in scripts/browser-check.mjs.
+
 	test('update_element changes the element and notifies SSE clients', async () => {
-		const { element } = data(await call('get_selection', { instanceId: 'a' }));
+		const element = data(await call('get_deck', { instanceId: 'a' })).deck.slides[0].elements[0];
 		const events = await fetch(new URL('/api/events', url));
 		const reader = events.body.getReader();
 		const decoder = new TextDecoder();
@@ -135,7 +131,6 @@ describe('presentation canvas', () => {
 		assert.equal(updated.element.text, 'Changed');
 		const update = await nextUpdate;
 		assert.equal(update.deck.slides[0].elements[0].text, 'Changed');
-		assert.equal(update.mark.elementId, element.id);
 		assert.equal(update.focusSlideId, update.deck.slides[0].id);
 		await reader.cancel();
 		const typeChange = await call('update_element', { instanceId: 'a', elementId: element.id, fields: { type: 'text' } });
@@ -151,10 +146,7 @@ describe('presentation canvas', () => {
 		assert.equal(shown.index, 1);
 		assert.equal((await call('show_slide', { instanceId: 'a', index: 9 })).isError, true);
 		const el = data(await call('add_element', { instanceId: 'a', slideId: added.slide.id, element: { type: 'text', text: 'x' } }));
-		const marked = await post({ elementId: el.element.id });
-		assert.equal(marked.status, 200);
 		await call('remove_element', { instanceId: 'a', elementId: el.element.id });
-		assert.equal(data(await call('get_selection', { instanceId: 'a' })).marked, false);
 		await call('remove_slide', { instanceId: 'a', slideId: added.slide.id });
 		assert.equal(data(await call('get_deck', { instanceId: 'a' })).deck.slides.length, 2);
 	});

@@ -3,7 +3,7 @@
 	"version": "1.0.0",
 	"description": "Presentation canvas package for the VS Code agent host",
 	"scripts": {
-		"test": "node --test test/",
+		"test": "node --test test/*.test.mjs",
 		"browser-check": "node scripts/browser-check.mjs"
 	},
 	"license": "MIT",
